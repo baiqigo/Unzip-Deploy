@@ -1,0 +1,1 @@
+{"totalInputTokens":331,"totalOutputTokens":5647,"byModel":{"gpt-5-nano":{"inputTokens":92,"outputTokens":1471},"gpt-5-mini":{"inputTokens":176,"outputTokens":4152},"claude-haiku-4-5":{"inputTokens":63,"outputTokens":24}},"requestCount":37,"estimatedCost":0.0032616}
