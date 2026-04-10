@@ -328,9 +328,13 @@ router.post("/chat/completions", authMiddleware, async (req: Request, res: Respo
           .filter((m) => m.role === "system")
           .map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content)))
           .join("\n");
-        const chatMessages = convertToAnthropicMessages(
+        const rawChatMessages = convertToAnthropicMessages(
           messages.filter((m) => m.role !== "system") as Array<{ role: string; content: unknown; tool_calls?: Array<{ id: string; type: string; function: { name: string; arguments: string } }>; tool_call_id?: string }>
         );
+        while (rawChatMessages.length > 0 && rawChatMessages[rawChatMessages.length - 1].role === "assistant") {
+          rawChatMessages.pop();
+        }
+        const chatMessages = rawChatMessages;
 
         const anthropicTools = body.tools ? (body.tools as Array<{ type: string; function: { name: string; description?: string; parameters?: unknown } }>)
           .filter((t) => t.type === "function")
@@ -435,9 +439,13 @@ router.post("/chat/completions", authMiddleware, async (req: Request, res: Respo
           .filter((m) => m.role === "system")
           .map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content)))
           .join("\n");
-        const chatMessages = convertToAnthropicMessages(
+        const rawChatMessages2 = convertToAnthropicMessages(
           messages.filter((m) => m.role !== "system") as Array<{ role: string; content: unknown; tool_calls?: Array<{ id: string; type: string; function: { name: string; arguments: string } }>; tool_call_id?: string }>
         );
+        while (rawChatMessages2.length > 0 && rawChatMessages2[rawChatMessages2.length - 1].role === "assistant") {
+          rawChatMessages2.pop();
+        }
+        const chatMessages = rawChatMessages2;
 
         const anthropicTools = body.tools ? (body.tools as Array<{ type: string; function: { name: string; description?: string; parameters?: unknown } }>)
           .filter((t) => t.type === "function")
