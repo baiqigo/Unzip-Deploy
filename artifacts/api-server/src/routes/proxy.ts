@@ -16,6 +16,7 @@ function getOpenAIClient(): OpenAI {
     _openaiClient = new OpenAI({
       apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY!,
       baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL!,
+      timeout: 90000,
     });
   }
   return _openaiClient;
@@ -26,6 +27,7 @@ function getAnthropicClient(): Anthropic {
     _anthropicClient = new Anthropic({
       apiKey: process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY!,
       baseURL: process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL!,
+      timeout: 90000,
     });
   }
   return _anthropicClient;
@@ -36,6 +38,7 @@ function getOpenRouterClient(): OpenAI {
     _openrouterClient = new OpenAI({
       apiKey: process.env.AI_INTEGRATIONS_OPENROUTER_API_KEY!,
       baseURL: process.env.AI_INTEGRATIONS_OPENROUTER_BASE_URL!,
+      timeout: 90000,
     });
   }
   return _openrouterClient;
@@ -89,17 +92,59 @@ const OPENROUTER_MODEL_MAP: Record<string, string> = {
   "gemini-3.1-pro-preview":   "google/gemini-3.1-pro-preview",
 };
 
+// Alias map: maps popular/legacy model names → actual supported model id
+// Coding tools like Cursor often send these names; route to the fastest equivalent
+const MODEL_ALIASES: Record<string, string> = {
+  // OpenAI aliases → fast equivalents
+  "gpt-4o":                        "gpt-5-mini",
+  "gpt-4o-2024-11-20":             "gpt-5-mini",
+  "gpt-4o-2024-08-06":             "gpt-5-mini",
+  "gpt-4o-mini":                   "gpt-5-nano",
+  "gpt-4o-mini-2024-07-18":        "gpt-5-nano",
+  "gpt-4":                         "gpt-5-mini",
+  "gpt-4-turbo":                   "gpt-5-mini",
+  "gpt-4-turbo-preview":           "gpt-5-mini",
+  "gpt-3.5-turbo":                 "gpt-5-nano",
+  "gpt-3.5-turbo-0125":            "gpt-5-nano",
+  "o1":                            "o3",
+  "o1-mini":                       "o4-mini",
+  "o1-preview":                    "o3",
+  // Anthropic aliases → fast equivalents
+  "claude-3-5-sonnet-20241022":    "claude-sonnet-4-6",
+  "claude-3-5-sonnet-latest":      "claude-sonnet-4-6",
+  "claude-3-7-sonnet-20250219":    "claude-sonnet-4-6",
+  "claude-3-7-sonnet-latest":      "claude-sonnet-4-6",
+  "claude-sonnet-4-5":             "claude-sonnet-4-6",
+  "claude-3-5-haiku-20241022":     "claude-haiku-4-5",
+  "claude-3-5-haiku-latest":       "claude-haiku-4-5",
+  "claude-3-haiku-20240307":       "claude-haiku-4-5",
+  "claude-haiku-4-0":              "claude-haiku-4-5",
+  "claude-3-opus-20240229":        "claude-sonnet-4-6",
+  "claude-opus-4-5":               "claude-sonnet-4-6",
+  "claude-3-sonnet-20240229":      "claude-sonnet-4-6",
+};
+
 const MODELS = [
-  { id: "gpt-5.2", owned_by: "openai" },
-  { id: "gpt-5-mini", owned_by: "openai" },
-  { id: "gpt-5-nano", owned_by: "openai" },
-  { id: "o4-mini", owned_by: "openai" },
-  { id: "o3", owned_by: "openai" },
-  { id: "claude-opus-4-6", owned_by: "anthropic" },
-  { id: "claude-opus-4.6-fast", owned_by: "anthropic" },
-  { id: "claude-sonnet-4-6", owned_by: "anthropic" },
-  { id: "claude-haiku-4-5", owned_by: "anthropic" },
-  { id: "gemini-3.1-pro-preview", owned_by: "google" },
+  { id: "gpt-5.2",                  owned_by: "openai" },
+  { id: "gpt-5-mini",               owned_by: "openai" },
+  { id: "gpt-5-nano",               owned_by: "openai" },
+  { id: "o4-mini",                  owned_by: "openai" },
+  { id: "o3",                       owned_by: "openai" },
+  { id: "claude-opus-4-6",          owned_by: "anthropic" },
+  { id: "claude-opus-4.6-fast",     owned_by: "anthropic" },
+  { id: "claude-sonnet-4-6",        owned_by: "anthropic" },
+  { id: "claude-haiku-4-5",         owned_by: "anthropic" },
+  { id: "gemini-3.1-pro-preview",   owned_by: "google" },
+  // Aliases — appear in model list so clients can select them directly
+  { id: "gpt-4o",                   owned_by: "openai" },
+  { id: "gpt-4o-mini",              owned_by: "openai" },
+  { id: "gpt-3.5-turbo",            owned_by: "openai" },
+  { id: "o1-mini",                  owned_by: "openai" },
+  { id: "claude-3-5-sonnet-20241022", owned_by: "anthropic" },
+  { id: "claude-3-5-sonnet-latest", owned_by: "anthropic" },
+  { id: "claude-3-7-sonnet-latest", owned_by: "anthropic" },
+  { id: "claude-3-5-haiku-20241022", owned_by: "anthropic" },
+  { id: "claude-3-opus-20240229",   owned_by: "anthropic" },
 ];
 
 function authMiddleware(req: Request, res: Response, next: () => void) {
@@ -146,7 +191,9 @@ router.post("/chat/completions", authMiddleware, async (req: Request, res: Respo
     n?: number;
   };
 
-  const { model: rawModel, messages, stream } = body;
+  const { messages, stream } = body;
+  // Resolve alias: if the requested model name is an alias, resolve to the real model
+  const rawModel = MODEL_ALIASES[body.model] ?? body.model;
 
   const isOpenRouter = rawModel in OPENROUTER_MODEL_MAP;
   const openrouterModelId = OPENROUTER_MODEL_MAP[rawModel];
@@ -154,7 +201,7 @@ router.post("/chat/completions", authMiddleware, async (req: Request, res: Respo
   const isAnthropic = !isOpenRouter && rawModel.startsWith("claude");
 
   if (!isOpenRouter && !isOpenAI && !isAnthropic) {
-    res.status(400).json({ error: { message: `Unknown model: ${rawModel}`, type: "invalid_request_error" } });
+    res.status(400).json({ error: { message: `Unknown model: ${body.model}`, type: "invalid_request_error" } });
     return;
   }
 
