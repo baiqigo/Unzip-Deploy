@@ -131,6 +131,7 @@ router.post("/chat/completions", authMiddleware, async (req: Request, res: Respo
     messages: Array<{ role: string; content: unknown }>;
     stream?: boolean;
     max_tokens?: number;
+    max_completion_tokens?: number;
     temperature?: number;
     top_p?: number;
     tools?: unknown[];
@@ -253,7 +254,7 @@ router.post("/chat/completions", authMiddleware, async (req: Request, res: Respo
       ...(body.tool_choice !== undefined ? { tool_choice: body.tool_choice as OpenAI.Chat.ChatCompletionToolChoiceOption } : {}),
       ...(body.temperature !== undefined ? { temperature: body.temperature } : {}),
       ...(body.top_p !== undefined ? { top_p: body.top_p } : {}),
-      ...(body.max_tokens !== undefined ? { max_tokens: body.max_tokens } : {}),
+      ...((body.max_completion_tokens ?? body.max_tokens) !== undefined ? { max_completion_tokens: body.max_completion_tokens ?? body.max_tokens } : {}),
       ...(body.response_format !== undefined ? { response_format: body.response_format as OpenAI.ResponseFormatText } : {}),
       ...(body.stop !== undefined ? { stop: body.stop as string | string[] } : {}),
       ...(body.presence_penalty !== undefined ? { presence_penalty: body.presence_penalty } : {}),
@@ -341,7 +342,7 @@ router.post("/chat/completions", authMiddleware, async (req: Request, res: Respo
 
         const anthropicStream = anthropic.messages.stream({
           model: rawModel,
-          max_tokens: body.max_tokens ?? 8192,
+          max_tokens: body.max_completion_tokens ?? body.max_tokens ?? 8192,
           ...(systemMessages ? { system: systemMessages } : {}),
           messages: chatMessages,
           ...(anthropicTools ? { tools: anthropicTools } : {}),
@@ -448,7 +449,7 @@ router.post("/chat/completions", authMiddleware, async (req: Request, res: Respo
 
         const response = await anthropic.messages.create({
           model: rawModel,
-          max_tokens: body.max_tokens ?? 8192,
+          max_tokens: body.max_completion_tokens ?? body.max_tokens ?? 8192,
           ...(systemMessages ? { system: systemMessages } : {}),
           messages: chatMessages,
           ...(anthropicTools ? { tools: anthropicTools } : {}),
